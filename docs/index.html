@@ -1,0 +1,146 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Congressional Trades</title>
+<style>
+  body { font-family: system-ui, sans-serif; margin: 24px; color: #1b1f24; }
+  h1 { margin: 0 0 4px; font-size: 22px; }
+  .note { color: #57606a; font-size: 13px; margin-bottom: 16px; }
+  .filters { display: flex; gap: 12px; flex-wrap: wrap; margin-bottom: 12px; }
+  .filters input, .filters select { padding: 6px 8px; font-size: 14px; }
+  table { border-collapse: collapse; width: 100%; font-size: 13px; }
+  th, td { border-bottom: 1px solid #d0d7de; padding: 6px 8px; text-align: left; vertical-align: top; }
+  th { background: #f6f8fa; position: sticky; top: 0; cursor: pointer; }
+  td.num { text-align: right; font-variant-numeric: tabular-nums; }
+  .unofficial { color: #9a6700; font-weight: 600; }
+  .summary { margin: 8px 0 16px; font-size: 14px; }
+</style>
+</head>
+<body>
+<h1>Congressional Trades</h1>
+<div class="note">
+  Trades come from House periodic transaction reports. Disclosures are filed up to 45 days after a trade and list dollar ranges, not exact amounts.
+  Price and volume are the closing price and volume on the trade date (or the nearest earlier trading day). Price history covers only the last ~100 trading days on the free data tier.
+  Rows marked * come from non-official sources.
+</div>
+<div class="filters">
+  <input id="member" placeholder="Filter by member">
+  <input id="ticker" placeholder="Filter by ticker">
+  <select id="type"><option value="">All types</option><option>Sale</option><option>Purchase</option></select>
+</div>
+<div class="summary" id="summary"></div>
+<table>
+  <thead>
+    <tr>
+      <th data-key="transaction_date">Trade date</th>
+      <th data-key="member">Member</th>
+      <th data-key="owner">Owner</th>
+      <th data-key="ticker">Ticker</th>
+      <th data-key="asset_name">Asset</th>
+      <th data-key="type">Type</th>
+      <th data-key="amount_range">Amount</th>
+      <th data-key="close" class="num">Close</th>
+      <th data-key="volume" class="num">Volume</th>
+      <th data-key="disclosure_date">Filed</th>
+    </tr>
+  </thead>
+  <tbody id="rows"></tbody>
+</table>
+<script>
+let data = [];
+let sortKey = "transaction_date", sortDir = -1;
+
+function parseCSV(text) {
+  const rows = [];
+  let cur = [], field = "", q = false;
+  for (let i = 0; i < text.length; i++) {
+    const c = text[i];
+    if (q) {
+      if (c === '"' && text[i + 1] === '"') { field += '"'; i++; }
+      else if (c === '"') q = false;
+      else field += c;
+    } else if (c === '"') q = true;
+    else if (c === ",") { cur.push(field); field = ""; }
+    else if (c === "\n" || c === "\r") {
+      if (c === "\r" && text[i + 1] === "\n") i++;
+      cur.push(field); rows.push(cur); cur = []; field = "";
+    } else field += c;
+  }
+  if (field || cur.length) { cur.push(field); rows.push(cur); }
+  const [head, ...body] = rows.filter(r => r.length > 1);
+  return body.map(r => Object.fromEntries(head.map((h, i) => [h, r[i] || ""])));
+}
+
+function toDate(s) {
+  const [m, d, y] = (s || "").split("/").map(Number);
+  return y ? new Date(y, m - 1, d).getTime() : 0;
+}
+
+function render() {
+  const mem = document.getElementById("member").value.toLowerCase();
+  const tic = document.getElementById("ticker").value.toUpperCase();
+  const typ = document.getElementById("type").value;
+  let rows = data.filter(r =>
+    (!mem || r.member.toLowerCase().includes(mem)) &&
+    (!tic || r.ticker.toUpperCase().includes(tic)) &&
+    (!typ || r.type.startsWith(typ))
+  );
+  rows.sort((a, b) => {
+    const av = sortKey.includes("date") ? toDate(a[sortKey]) : (a[sortKey] || "");
+    const bv = sortKey.includes("date") ? toDate(b[sortKey]) : (b[sortKey] || "");
+    if (typeof av === "number") return (av - bv) * sortDir;
+    return String(av).localeCompare(String(bv), undefined, { numeric: true }) * sortDir;
+  });
+  const tbody = document.getElementById("rows");
+  tbody.innerHTML = "";
+  for (const r of rows) {
+    const tr = document.createElement("tr");
+    const star = r.official === "*" ? '<span class="unofficial">*</span>' : "";
+    const cells = [
+      r.transaction_date,
+      r.member + star,
+      r.owner,
+      r.ticker || "—",
+      r.asset_name,
+      r.type,
+      r.amount_range,
+      r.close ? "$" + Number(r.close).toFixed(2) : "",
+      r.volume ? Number(r.volume).toLocaleString() : "",
+      r.disclosure_date,
+    ];
+    cells.forEach((c, i) => {
+      const td = document.createElement("td");
+      if (i === 7 || i === 8) td.className = "num";
+      td.innerHTML = c;
+      tr.appendChild(td);
+    });
+    tbody.appendChild(tr);
+  }
+  document.getElementById("summary").textContent =
+    `${rows.length} of ${data.length} trades shown`;
+}
+
+document.querySelectorAll("th[data-key]").forEach(th => {
+  th.addEventListener("click", () => {
+    const k = th.dataset.key;
+    sortDir = sortKey === k ? -sortDir : 1;
+    sortKey = k;
+    render();
+  });
+});
+["member", "ticker", "type"].forEach(id =>
+  document.getElementById(id).addEventListener("input", render));
+document.getElementById("type").addEventListener("change", render);
+
+fetch("../data/trade_prices.csv")
+  .then(r => r.text())
+  .then(t => { data = parseCSV(t); render(); })
+  .catch(e => {
+    document.getElementById("summary").textContent =
+      "Could not load data/trade_prices.csv: " + e;
+  });
+</script>
+</body>
+</html>
