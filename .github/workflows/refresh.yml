@@ -16,6 +16,8 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
+      - name: Download House periodic reports
+        run: python3 src/fetch_house_ptr.py
       - name: Build trades CSV
         run: python3 src/normalize.py
       - name: Attach trade-date prices
