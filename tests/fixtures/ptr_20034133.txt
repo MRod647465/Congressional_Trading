@@ -1,0 +1,31 @@
+Name: Hon. Richard W. Allen
+Status: Member
+State/District: GA12
+Transactions
+ID Owner Asset Transaction Type Date Notification Date Amount Cap. Gains > $200?
+SP Intuit Inc. - Common Stock (INTU) [ST]
+S 02/19/2026 03/05/2026 $1,001 - $15,000
+F S: New
+S O: LIVTR
+SP Intuit Inc. - Common Stock (INTU) [ST]
+S 02/18/2026 03/05/2026 $15,001 -
+$50,000
+F S: New
+S O: R.W. Allen & Associates, Inc. > RWA&A - Securities
+SP Kinder Morgan, Inc. Common Stock
+(KMI) [ST]
+P 02/19/2026 03/05/2026 $1,001 - $15,000
+F S: New
+S O: LIVTR
+SP Taiwan Semiconductor
+Manufacturing Company Ltd. (TSM)
+[ST]
+P 02/19/2026 03/05/2026 $1,001 - $15,000
+F S: New
+S O: LIVTR
+US Treasury Note 4% DUE 7/31/29
+(91282CLC3) [GS]
+P 02/18/2026 03/05/2026 $50,001 -
+$100,000
+F S: New
+S O: SCH1

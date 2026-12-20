@@ -18,6 +18,10 @@ jobs:
           python-version: "3.12"
       - name: Download House periodic reports
         run: python3 src/fetch_house_ptr.py
+      - name: Parse House periodic reports
+        run: |
+          pip install -q pdfplumber
+          python3 src/parse_house_ptr.py
       - name: Build trades CSV
         run: python3 src/normalize.py
       - name: Attach trade-date prices
