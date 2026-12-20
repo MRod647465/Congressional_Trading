@@ -65,6 +65,9 @@ def main():
     for t in trades:
         sym = t["ticker"].strip().upper()
         out = dict(t, price_date="", close="", volume="")
+        # Options are priced from the underlying stock; the option's own price is not in the filing.
+        if t.get("option_type"):
+            out["price_basis"] = "underlying"
         if sym:
             if sym not in cache:
                 cache[sym], calls_left = load_daily(sym, calls_left)
@@ -74,6 +77,8 @@ def main():
                     out.update(price_date=d, close=v["close"], volume=v["volume"])
         rows.append(out)
     fields = list(rows[0].keys()) if rows else []
+    if fields and "price_basis" not in fields:
+        fields.append("price_basis")
     with open(OUT, "w", newline="", encoding="utf-8") as f:
         w = csv.DictWriter(f, fieldnames=fields)
         w.writeheader()
