@@ -2,7 +2,7 @@
 
 Disclosures don't record execution prices, so the closing price on (or the last
 trading day before) the transaction date is used as an approximation.
-Uses Alpha Vantage TIME_SERIES_DAILY, one call per ticker, cached in
+Uses Alpha Vantage TIME_SERIES_DAILY (compact: last ~100 trading days, free tier), one call per ticker, cached in
 data/daily/<TICKER>.json. Free tier is ~25 calls/day, so new tickers are
 fetched gradually; tickers already cached cost nothing.
 """
@@ -24,7 +24,7 @@ MAX_CALLS = int(os.environ.get("MAX_CALLS", "20"))
 def fetch_daily(symbol):
     url = (
         "https://www.alphavantage.co/query?function=TIME_SERIES_DAILY"
-        f"&symbol={symbol}&outputsize=full&apikey={KEY}"
+        f"&symbol={symbol}&outputsize=compact&apikey={KEY}"
     )
     with urllib.request.urlopen(url, timeout=60) as r:
         body = json.load(r)
@@ -70,7 +70,11 @@ def main():
             out["price_basis"] = "underlying"
         if sym:
             if sym not in cache:
-                cache[sym], calls_left = load_daily(sym, calls_left)
+                try:
+                    cache[sym], calls_left = load_daily(sym, calls_left)
+                except Exception as e:  # one bad ticker should not stop the run
+                    print(f"Skipping {sym}: {e}")
+                    cache[sym] = None
             if cache[sym]:
                 d, v = price_on(cache[sym], t["transaction_date"])
                 if d:
