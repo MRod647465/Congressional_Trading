@@ -37,51 +37,83 @@ NOISE_RE = re.compile(r"(FILING STATUS:.*|SUBHOLDING OF:.*|\bDESCRIPTION:.*)$", 
 
 
 def clean_asset(text):
-    text = NOISE_RE.sub("", text)
-    return re.sub(r"\s+", " ", text).strip(" ,")
+    text = re.sub(r"\s+", " ", text).strip(" ,")
+    return text
+
+
+TRADE_LINE = re.compile(
+    r"^(?P<type>S \(partial\)|S \(full\)|S|P|E)\s+"
+    r"(?P<tdate>\d{2}/\d{2}/\d{4})\s+"
+    r"(?P<ndate>\d{2}/\d{2}/\d{4})\s+"
+    r"(?P<amount>.+)$"
+)
+NOTE_LINE = re.compile(r"^(F S:|S O:|S C:|L:)")
+HEADER_LINE = re.compile(r"^(ID Owner|Transactions|Filer Information|Name:|Status:|State/District:|Transaction Type)")
 
 
 def parse_text(text, doc_id):
-    flat = re.sub(r"\s+", " ", text)
+    """Walk the report line by line.
+
+    Each row is: asset lines, then a trade line (type, dates, amount), then
+    note lines (F S: / S O:). Asset lines sit between the previous row's notes
+    and this row's trade line, so we collect them in a buffer and reset it
+    at each note line.
+    """
+    lines = [l.strip() for l in text.splitlines() if l.strip()]
     name = NAME_RE.search(text)
     district = DISTRICT_RE.search(text)
     member = name.group(1).strip() if name else ""
     state = district.group(1) if district else ""
-    rows = []
-    for m in ROW_RE.finditer(flat):
-        # The asset text also carries the previous row's notes, so the owner code
-        # (SP/DC/JT) marks where this row's asset starts. Rows with no owner code
-        # (self) are not handled yet; see the note in the test.
-        asset_raw = m.group("asset")
-        owner_code = None
-        parts = re.split(r"\b(SP|DC|JT)\s", asset_raw)
-        if len(parts) > 1:
-            owner_code = parts[-2]
-            asset_raw = parts[-1]
-        code = CODE_RE.search(asset_raw)
-        ticker_m = TICKER_RE.search(asset_raw)
-        asset = clean_asset(CODE_RE.sub("", asset_raw))
-        ttype = m.group("type")
-        rows.append({
-            "member": member,
-            "chamber": "House",
-            "party": "",
-            "state": state,
-            "owner": OWNER.get(owner_code or "", "Self"),
-            "transaction_date": m.group("tdate"),
-            "disclosure_date": m.group("ndate"),
-            "ticker": ticker_m.group(1) if ticker_m else "",
-            "asset_name": asset,
-            "asset_type": ASSET_TYPE.get(code.group(1) if code else "", "Other"),
-            "type": TYPE.get(ttype[0], ttype) + (" (Partial)" if "partial" in ttype else ""),
-            "option_type": "",
-            "strike_price": "",
-            "expiry": "",
-            "amount_range": m.group("amount"),
-            "source": f"house_ptr_{doc_id}",
-            "official": "yes",
-            "source_url": f"https://disclosures-clerk.house.gov/public_disc/ptr-pdfs/2026/{doc_id}.pdf",
-        })
+    rows, buf, i = [], [], 0
+    while i < len(lines):
+        line = lines[i]
+        if HEADER_LINE.match(line):
+            buf = []
+        elif TRADE_LINE.match(line):
+            m = TRADE_LINE.match(line)
+            amount = m.group("amount")
+            if amount.rstrip().endswith("-") and i + 1 < len(lines):
+                i += 1
+                amount = amount + " " + lines[i]
+            asset_text = " ".join(buf)
+            owner_code = None
+            om = re.match(r"^(SP|DC|JT)\s+(.*)$", asset_text)
+            if om:
+                owner_code, asset_text = om.group(1), om.group(2)
+            code = CODE_RE.search(asset_text)
+            ticker_m = TICKER_RE.search(asset_text)
+            ttype = m.group("type")
+            rows.append({
+                "member": member,
+                "chamber": "House",
+                "party": "",
+                "state": state,
+                "owner": OWNER.get(owner_code or "", "Self"),
+                "transaction_date": m.group("tdate"),
+                "disclosure_date": m.group("ndate"),
+                "ticker": ticker_m.group(1) if ticker_m else "",
+                "asset_name": clean_asset(CODE_RE.sub("", asset_text)),
+                "asset_type": ASSET_TYPE.get(code.group(1) if code else "", "Other"),
+                "type": TYPE.get(ttype[0], ttype) + (" (Partial)" if "partial" in ttype else ""),
+                "option_type": "",
+                "strike_price": "",
+                "expiry": "",
+                "amount_range": re.sub(r"\s+", " ", amount).strip(),
+                "source": f"house_ptr_{doc_id}",
+                "official": "yes",
+                "source_url": f"https://disclosures-clerk.house.gov/public_disc/ptr-pdfs/2026/{doc_id}.pdf",
+            })
+            buf = []
+            # skip this row's note lines; they end at the next "S O:" line
+            while i + 1 < len(lines) and not lines[i + 1].startswith("S O:") and not TRADE_LINE.match(lines[i + 1]):
+                i += 1
+            if i + 1 < len(lines) and lines[i + 1].startswith("S O:"):
+                i += 1  # consume the single "S O:" line; the next row's asset starts after it
+        elif NOTE_LINE.match(line):
+            buf = []
+        else:
+            buf.append(line)
+        i += 1
     return rows
 
 
